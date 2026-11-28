@@ -1,15 +1,22 @@
-# Log in only if tailscaled isn't logged in yet. The auth key lives on the
-# pool; without it this unit skips and you run `tailscale up` by hand.
+# Log in on first boot, then apply this host's Tailscale settings on every boot.
+# The auth key lives on the pool. Without it the login is skipped and you run
+# `tailscale up` by hand. The settings use `tailscale set`, which only changes
+# the flags it is given, so they also reach a node that is already logged in.
+#
+# 172.30.68.0/24 is the libvirt network the Talos VMs live on (k8s-infra,
+# libvirt_network_cidr). It is the same at every site, so it is not a host
+# specific value. Advertising it lets any tailnet device reach the VMs.
 [Unit]
-Description=First-boot Tailscale login (no-op once the node is logged in)
+Description=Tailscale login (first boot) and node settings
 After=network-online.target zfs-mount.service tailscaled.service
 Wants=network-online.target tailscaled.service
-ConditionPathExists=/var/hdd_pool/secrets/tailscale.auth
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c '/usr/bin/tailscale status >/dev/null 2>&1 || /usr/bin/tailscale up --auth-key=file:/var/hdd_pool/secrets/tailscale.auth --advertise-exit-node'
+Environment=AUTH_KEY=/var/hdd_pool/secrets/tailscale.auth
+ExecStart=/bin/sh -c 'if ! /usr/bin/tailscale status >/dev/null 2>&1 && [ -f "$AUTH_KEY" ]; then /usr/bin/tailscale up --auth-key="file:$AUTH_KEY"; fi'
+ExecStart=/usr/bin/tailscale set --advertise-exit-node --advertise-routes=172.30.68.0/24
 
 [Install]
 WantedBy=multi-user.target

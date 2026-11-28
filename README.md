@@ -75,9 +75,9 @@ Each step adds one thing to the image:
 |---|---|---|
 | ZFS | `zfs-firstboot-import.service`, `chibang-zfs-load-key.service` | Import the existing pool once, then load encryption keys before mounting on every boot |
 | Backups | `restic-offsite.{service,timer}`, `restic-offsite.sh` | Copy the restic repository offsite every night (append only), after checking it is safe to |
-| Network | `br0.nmconnection`, `br0-port.nmconnection`, `50-br0.link` | A `br0` bridge over whatever wired NIC exists, so VMs sit on the LAN |
+| Network | `uplink.nmconnection` | DHCP on whatever wired NIC exists, the same at every site |
 | libvirt | `50-libvirt-core.rules` | Lets the admin user manage libvirt over SSH without a password prompt |
-| Tailscale | `tailscale-init.service`, `99-tailscale.conf` | Joins the tailnet on first boot, turns on forwarding |
+| Tailscale | `tailscale-init.service`, `99-tailscale.conf` | Joins the tailnet on first boot, advertises the exit node and the VM subnet, turns on forwarding |
 | Firewall | `firewalld/zones/*.xml` | Only what the host needs is open on the LAN, the tailnet is trusted |
 | Trust | `etc/pki/containers/chibang.pub` | The public key updates are verified against |
 
@@ -97,11 +97,12 @@ Clients back up into a restic repository on the pool. A timer copies that reposi
 
 ### Network
 
-The NIC is a port of the `br0` bridge, and the host's IP lives on the bridge. Nothing in the image names a NIC, MAC or IP address:
+chibang has to work at any site with no changes, as a physical machine or as a VM. A site only provides an uplink with DHCP and internet. Everything else is owned by chibang or reached over the tailnet.
 
-- The port profile matches any wired interface (`en*`).
-- The bridge takes the NIC's MAC address, because systemd would otherwise give it one derived from the machine-id, which changes on every reinstall. So the router's DHCP reservation keeps matching.
-- STP is off: one uplink means no loops, and it saves 15 to 30 seconds at boot.
+- **One profile, DHCP on any wired NIC.** `uplink.nmconnection` matches `en*`, so it adopts `eno1` on the 8300 or `ens192` under vSphere. No NIC name, MAC or IP is written down. A router reservation can still pin the LAN address as a convenience, but nothing depends on it.
+- **The Talos VMs never touch the site network.** They live on a routed libvirt network, `172.30.68.0/24`, that [k8s-infra](https://github.com/edy-rus/k8s-infra) defines. chibang is its gateway, and the VMs reach the internet through chibang (the `FedoraServer` zone masquerades what leaves the host). Because no bridge sits on the uplink, a vSphere port group needs no MAC Learning or Promiscuous Mode.
+- **The VMs are reached over the tailnet.** `tailscale-init.service` advertises `172.30.68.0/24` as a subnet route, so a laptop reaches the VMs at the same addresses from anywhere. Linux clients have to opt in once with `tailscale set --accept-routes`.
+- **Everything points at the MagicDNS name**, never a LAN IP.
 
 ### Firewall
 

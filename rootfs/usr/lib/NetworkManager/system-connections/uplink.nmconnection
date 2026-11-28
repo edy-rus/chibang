@@ -1,0 +1,20 @@
+# The host's only network profile: DHCP on whatever wired NIC exists. No name,
+# MAC or IP is written down, so the same image works on any machine at any site
+# (eno1 on the 8300, ens192 as a vSphere VM). Talos VMs do not touch the site
+# network: they live on a libvirt network owned by chibang (see k8s-infra).
+# Matching here also stops NM from making "Wired connection 1", and the priority
+# beats any leftover wired profile in /etc.
+[connection]
+id=uplink
+type=ethernet
+autoconnect-priority=10
+zone=FedoraServer
+
+[match]
+interface-name=en*;
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto
