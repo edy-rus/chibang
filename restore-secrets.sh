@@ -1,8 +1,8 @@
 #!/bin/bash
 # Push the host's secrets from pass after first boot. Run from the laptop.
-#   ./restore-secrets.sh [ssh-target]     (default core@chibang-1)
+#   ./restore-secrets.sh [ssh-target]     (default core@chibang)
 set -euo pipefail
-host=${1:-core@chibang-1}
+host=${1:-core@chibang}
 
 pass show zfs/hdd_pool_enc.key \
   | ssh "$host" 'sudo install -D -m 0400 -o root -g root /dev/stdin /etc/zfs/hdd_pool_enc.key'
